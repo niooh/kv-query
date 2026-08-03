@@ -131,10 +131,17 @@ export function addFreq(key: string): void {
 
 /**
  * 合并外部频率数据
- * 新频率会覆盖已有键，并持久化
+ * - 新频率会覆盖已有键，并持久化
+ * - 不存在对应键值对的频率会被移除
  */
 export function mergeFreq(newFreq: Record<string, number>): void {
+  // 先全部合并
   Object.assign(freqMap, newFreq);
+  // 再统一删除条目中已不存在的键
+  const validKeys = new Set(getEntries().map(e => e.k));
+  for (const key of Object.keys(freqMap)) {
+    if (!validKeys.has(key)) delete freqMap[key];
+  }
   save();
 }
 

@@ -130,10 +130,8 @@ async function cmdImport(app: App, args: string[]) {
     setRawEntries(entryText);
   }
 
-  // 合并频率（新增或覆盖）
-  mergeFreq(freqs);
+  mergeFreq(freqs); // 合并频率（新增或覆盖）
 
-  // 输出结果
   let msg = `imported (mode: ${mode}, ${getEntries().length} entries)`;
   if (invalidLines.length) {
     msg += `\nskipped:\n${invalidLines.join('\n')}`;
