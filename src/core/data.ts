@@ -2,35 +2,39 @@ import { parseKVText } from './kvFormat.ts';
 import { KV_DATA } from '../../data/raw.js';
 
 /**
- * 数据中心：
- * - 持久化 rawEntryText (用户原始条目文本) 和 freqMap (点击频率)
- * - 维护 entries 数组和搜索索引作为内存缓存
- * - 数据变更后立即重建缓存
+ * Data center:
+ * - Persists rawEntryText (raw entry text) and freqMap (click frequency)
+ * - Maintains the entries array and search index as in-memory caches
+ * - Rebuilds caches immediately after any data change
  */
 
-const RAW_KEY = 'kv_raw';    // 存储原始条目文本的 localStorage 键名
-const FREQ_KEY = 'kv_freq';  // 存储频率映射的 localStorage 键名
+const RAW_KEY = 'kv_raw';    // localStorage key for the raw entry text
+const FREQ_KEY = 'kv_freq';  // localStorage key for the frequency map
 
-// 持久化数据
-let rawEntryText = '';  // 用户编辑区 `---` 之前的完整文本
-let freqMap: Record<string, number> = {}; // 键 -> 点击次数
+// Persisted data
+let rawEntryText = '';  // full text before the `---` separator in the editor
+let freqMap: Record<string, number> = {}; // key -> click count
 
-// 内存缓存 (不持久化)
-let entries: { k: string; v: string }[] = [];  // 解析后的条目数组 { k: 标签, v: 值 }
-let cachedIndex: { m: Record<string, number[]>; k: string[] } | null = null; // 搜索索引：m 为关键词映射，k 为排序后的关键词列表
+// In-memory caches (not persisted)
+let entries: { k: string; v: string }[] = [];  // parsed entries { k: tags, v: value }
+let cachedIndex: { m: Record<string, number[]>; k: string[] } | null = null; // search index: m = keyword map, k = sorted keywords
 
 /**
- * 生成默认原始文本（首次使用时调用）
- * 将扁平行数组 KV_DATA 转换为 "key" value 格式文本
+ * Build the default raw text (used on first run).
+ * Converts the flat KV_DATA array into `"key" value` formatted text.
  */
 function defaultRawText(): string {
   const lines: string[] = [];
   for (let i = 0; i < KV_DATA.length; i += 2) {
     const k = KV_DATA[i];
     const v = KV_DATA[i + 1];
-    // k 需要 stringify 避免 \n 造成格式错误
+    // stringify the key so embedded \n cannot break the format
     if (v.includes('\n')) {
-      lines.push(`${JSON.stringify(k)} \`\`\`\n${v}\n\`\`\``);
+      // choose a fence longer than any backtick run inside the value
+      const runs = v.match(/`+/g) || [];
+      const longest = runs.reduce((max, s) => Math.max(max, s.length), 0);
+      const fence = '`'.repeat(longest + 1);
+      lines.push(`${JSON.stringify(k)} ${fence}\n${v}\n${fence}`);
     } else {
       lines.push(`${JSON.stringify(k)} ${v}`);
     }
@@ -39,90 +43,90 @@ function defaultRawText(): string {
 }
 
 /**
- * 从原始文本重建 entries 和搜索索引
- * 每次编辑、导入或初始化后都会调用，保证缓存与数据一致
+ * Rebuild entries and the search index from the raw text.
+ * Called after every edit, import, or initialization to keep caches in sync.
  */
 function rebuildEntries(): void {
-  // 解析原始文本，获得标签和无效行（这里只取标签部分）
+  // Parse the raw text; only the tags are needed here
   const parsed = parseKVText(rawEntryText);
   entries = parsed.tags.map(t => ({ k: t.k, v: t.v }));
 
-  // 构建倒排索引：关键词 -> 包含该词的条目 ID 列表
+  // Build the inverted index: keyword -> list of entry ids containing it
   const keywordMap: Record<string, number[]> = Object.create(null);
   entries.forEach(({ k }, id) => {
-    // 标签严格用 " | " 分隔
+    // tags are strictly separated by " | "
     k.split(' | ').forEach(tag => {
       if (!keywordMap[tag]) keywordMap[tag] = [];
       keywordMap[tag].push(id);
     });
   });
 
-  // 对每个关键词的 ID 列表排序（优化后续交集/并集运算）
+  // Sort each id list (speeds up later intersection/union operations)
   for (const tag in keywordMap) {
     keywordMap[tag].sort((a, b) => a - b);
   }
 
-  // 更新缓存
+  // Update the cache
   const sortedKeywords = Object.keys(keywordMap).sort();
   cachedIndex = { m: keywordMap, k: sortedKeywords };
 }
 
-// 初始化数据模块
+// Initialize the data module
 export function load(): void {
   try {
     rawEntryText = localStorage.getItem(RAW_KEY) ?? '';
     freqMap = JSON.parse(localStorage.getItem(FREQ_KEY) || '{}');
-    if (!rawEntryText) { // 首次使用，用默认数据填充原始文本
+    if (!rawEntryText) { // first run: fill with default data
       rawEntryText = defaultRawText();
       freqMap = {};
     }
   } catch {
-    // 回退默认
+    // fall back to defaults
     rawEntryText = defaultRawText();
     freqMap = {};
   }
-  // 无论何种情况，最后都重建缓存
+  // Always rebuild caches at the end
   rebuildEntries();
 }
 
 /**
- * 持久化保存当前原始文本和频率映射
+ * Persist the current raw text and frequency map.
  */
 export function save(): void {
   localStorage.setItem(RAW_KEY, rawEntryText);
   localStorage.setItem(FREQ_KEY, JSON.stringify(freqMap));
 }
 
-// 数据访问器
+// Accessors
 
-/** 返回当前的原始条目文本（用于编辑/导出） */
+/** Return the current raw entry text (used for editing/exporting) */
 export function getRawEntries(): string {
   return rawEntryText;
 }
 
 /**
- * 设置新的原始条目文本（编辑或导入后调用）
- * 立即触发 entries 和索引的重建，并持久化
+ * Set a new raw entry text (called after editing or importing).
+ * Immediately rebuilds entries and the index, then persists.
  */
 export function setRawEntries(text: string): void {
   rawEntryText = text;
-  rebuildEntries();  // 解析 + 索引立即重建
+  rebuildEntries();  // parse + rebuild index immediately
   save();
 }
 
-/** 返回当前所有条目（AoS 数组） */
+/** Return all current entries (array of structs) */
 export function getEntries(): { k: string; v: string }[] {
   return entries;
 }
 
-/** 返回当前的频率映射表 */
+/** Return the current frequency map */
 export function getFreqMap(): Record<string, number> {
   return freqMap;
 }
 
 /**
- * 增加某个条目的点击频率
- * 频率变化会立即持久化，但不影响索引
+ * Increment the click frequency of an entry.
+ * Frequency changes are persisted immediately and do not affect the index.
  */
 export function addFreq(key: string): void {
   freqMap[key] = (freqMap[key] || 0) + 1;
@@ -130,14 +134,14 @@ export function addFreq(key: string): void {
 }
 
 /**
- * 合并外部频率数据
- * - 新频率会覆盖已有键，并持久化
- * - 不存在对应键值对的频率会被移除
+ * Merge external frequency data.
+ * - New frequencies overwrite existing keys and are persisted
+ * - Frequencies for keys that no longer exist are removed
  */
 export function mergeFreq(newFreq: Record<string, number>): void {
-  // 先全部合并
+  // Merge everything first
   Object.assign(freqMap, newFreq);
-  // 再统一删除条目中已不存在的键
+  // Then drop keys that no longer exist in entries
   const validKeys = new Set(getEntries().map(e => e.k));
   for (const key of Object.keys(freqMap)) {
     if (!validKeys.has(key)) delete freqMap[key];
@@ -146,9 +150,9 @@ export function mergeFreq(newFreq: Record<string, number>): void {
 }
 
 /**
- * 返回当前的搜索索引缓存，结构为 { m, k }
- * m: 关键词 -> 条目ID数组
- * k: 排序后的关键词列表
+ * Return the cached search index, shaped as { m, k }.
+ * m: keyword -> entry id list
+ * k: sorted keyword list
  */
 export function getIndex(): { m: Record<string, number[]>; k: string[] } | null {
   return cachedIndex;

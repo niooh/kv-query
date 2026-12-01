@@ -1,36 +1,36 @@
 /**
- * 自定义键值文本格式（"key" value）的解析与序列化。
- * 用于编辑、导入、导出操作。
+ * Parser and serializer for the custom key-value text format (`"key" value`).
+ * Used by the edit, import, and export operations.
  *
- * 格式约定：
- * - 标签区由若干条目组成，每个条目可以是：
- *     "key" value    单行值
- *     "key" ```      多行值起始
- *     多行内容...
- *     ```            多行值结束
- * - 以 // 开头的行视为注释（忽略）
- * - 完全空行忽略
- * - 标签区与频率区在完整文本中用最后一个 `\n---` 分隔
- * - 频率区每行为 "key" number，number 为正整数
- * - 不 trim 任何行，空白原样保留
+ * Format conventions:
+ * - The tag section consists of entries; each entry is either:
+ *     "key" value        single-line value
+ *     "key" `            start of a multiline value (n backticks)
+ *     multiline content...
+ *     ```                end of the multiline value (>= n backticks, alone on a line)
+ * - Lines starting with // are treated as comments (ignored)
+ * - Fully empty lines are ignored
+ * - The tag section and the frequency section are separated by the last `\n---`
+ * - Each frequency line is `"key" number`, where number is a positive integer
+ * - No line is trimmed; whitespace is preserved as-is
  */
 
-// 类型定义
+// Type definitions
 
-/** parseKVText（纯标签区）的返回值 */
+/** Return value of parseKVText (tag section only) */
 export interface ParsedKVText {
-  tags: { k: string; v: string }[]; // 一个键值对条目
+  tags: { k: string; v: string }[]; // a key-value entry
   invalidLines: string[];
 }
 
-/** parseFullText（完整文本）的返回值 */
+/** Return value of parseFullText (full text) */
 export interface ParsedFullText {
   entryText: string;
   freqs: Record<string, number>;
   invalidLines: string[];
 }
 
-// 内部常量
+// Internal constants
 const ESCAPE_CHARS: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -38,29 +38,30 @@ const ESCAPE_CHARS: Record<string, string> = {
   '"': '&quot;',
 };
 
-// 工具函数
+// Utilities
 
-/** 转义 HTML 特殊字符 */
+/** Escape HTML special characters */
 export const escapeHTML = (str: string): string =>
   str.replace(/[&<>"]/g, (char) => ESCAPE_CHARS[char]);
 
 /**
- * 转义键中的反斜杠和双引号，保证用双引号包裹时不破坏边界。
- * 只做最小转义，与 parseKVLine 配合保证可逆。
+ * Escape backslashes and double quotes inside a key so that wrapping it in
+ * double quotes never breaks the boundary. Minimal escaping, reversible
+ * together with parseKVLine.
  */
 export function escapeKVKey(key: string): string {
   return key.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
-// 解析核心
+// Parsing core
 
 /**
- * 解析一行 "key" value（单行值格式）。
- * 要求：
- * - 行首为双引号
- * - 正确解析键中的转义
- * - 键的结束双引号后 **必须紧跟一个空格** 作为键值分隔符
- * - 空格之后的所有内容（包括可能的尾部空格）作为值原样保留
+ * Parse a single `"key" value` line (single-line value format).
+ * Requirements:
+ * - The line must start with a double quote
+ * - Escapes inside the key are resolved correctly
+ * - The closing quote must be followed by **exactly one space** as the separator
+ * - Everything after that space (including trailing spaces) is kept verbatim
  */
 function parseKVLine(line: string): { k: string; v: string } | null {
   if (line[0] !== '"') return null;
@@ -81,39 +82,45 @@ function parseKVLine(line: string): { k: string; v: string } | null {
       continue;
     }
     if (c === '"') {
-      i++; // 跳过结束引号
+      i++; // skip the closing quote
       break;
     }
     k += c;
   }
 
-  // 结束引号后必须是空格，否则格式错误
+  // A space must follow the closing quote, otherwise the format is invalid
   if (line[i] !== ' ') return null;
 
-  // 值从空格后开始，保留所有字符
+  // The value starts after that space; keep every character
   return { k, v: line.slice(i + 1) };
 }
 
 /**
- * 解析纯标签区文本（不含 `---` 频率分隔线）。
- * 支持：
- * - "key" value      单行条目
- * - "key" ``` … ```  多行条目
- * - // 注释
- * - 空行忽略
+ * Parse the tag section text (without the `---` frequency separator).
+ * Supports:
+ * - "key" value        single-line entry
+ * - "key" ` … `        multiline entry (variable-length fence)
+ * - // comments
+ * - empty lines (ignored)
  *
- * 注意：多行起始检测必须放在单行检测之前，
- * 否则 "key" ``` 会被当作单行值处理（值为 ```）。
+ * Fence rules (Markdown-like):
+ * - The opening marker is a run of backticks; its length is n
+ * - The closing marker is a line containing only backticks, length >= n
+ * - Backtick runs shorter than n inside the content never close the block
+ *
+ * Note: the multiline check must run before the single-line check,
+ * otherwise `"key" ` would be parsed as a single-line value.
  */
 export function parseKVText(text: string): ParsedKVText {
   const tags: { k: string; v: string }[] = [];
   const invalidLines: string[] = [];
-  let multiline: { k: string; lines: string[] } | null = null;
+  let multiline: { k: string; lines: string[]; fence: number } | null = null;
 
   for (const [idx, rawLine] of text.split('\n').entries()) {
-    // 多行收集模式
+    // Multiline collection mode
     if (multiline) {
-      if (rawLine === '```') {
+      // Closing fence: only backticks, at least as long as the opening one
+      if (/^`+$/.test(rawLine) && rawLine.length >= multiline.fence) {
         tags.push({ k: multiline.k, v: multiline.lines.join('\n') });
         multiline = null;
       } else {
@@ -122,26 +129,26 @@ export function parseKVText(text: string): ParsedKVText {
       continue;
     }
 
-    // 忽略空行与注释
+    // Skip empty lines and comments
     if (rawLine === '' || rawLine.startsWith('//')) continue;
 
-    // 统一尝试按单行键值解析
+    // Try to parse as a single-line key-value entry
     const parsed = parseKVLine(rawLine);
     if (parsed) {
-      // 如果值正好是 ``` ，则进入多行模式
-      if (parsed.v === '```') {
-        multiline = { k: parsed.k, lines: [] };
+      // A value made only of backticks opens a multiline block
+      if (/^`+$/.test(parsed.v)) {
+        multiline = { k: parsed.k, lines: [], fence: parsed.v.length };
       } else {
         tags.push(parsed);
       }
       continue;
     }
 
-    // 无法识别的行
+    // Unrecognized line
     invalidLines.push(`  Line ${idx + 1}  ${rawLine}`);
   }
 
-  // 未闭合的多行内容直接作为值
+  // An unclosed multiline block is taken as a value as-is
   if (multiline) {
     tags.push({ k: multiline.k, v: multiline.lines.join('\n') });
   }
@@ -150,11 +157,11 @@ export function parseKVText(text: string): ParsedKVText {
 }
 
 /**
- * 解析频率区文本（`---` 之后的部分）。
- * 每行格式："key" number。
+ * Parse the frequency section text (the part after `---`).
+ * Each line has the format `"key" number`.
  *
- * @param freqText  频率区文本
- * @param startLine 频率区第一行在全文中的行号（1-based），用于报错行号
+ * @param freqText  frequency section text
+ * @param startLine 1-based line number of the first frequency line in the full text, used for error reporting
  */
 function parseFreqSection(
   freqText: string,
@@ -166,7 +173,7 @@ function parseFreqSection(
 
   for (let idx = 0; idx < lines.length; idx++) {
     const rawLine = lines[idx];
-    // 空行或注释
+    // Empty lines or comments
     if (rawLine === '' || rawLine.startsWith('//')) continue;
 
     const parsed = parseKVLine(rawLine);
@@ -177,7 +184,7 @@ function parseFreqSection(
         continue;
       }
     }
-    // 格式错误
+    // Malformed line
     invalidLines.push(`  Line ${startLine + idx}  ${rawLine}`);
   }
 
@@ -185,10 +192,10 @@ function parseFreqSection(
 }
 
 /**
- * 解析编辑/导入的完整文本。
+ * Parse the full text used by the editor and the importer.
  *
- * 使用 最后一个 `\n---` 作为标签区和频率区的分隔线，
- * 这样标签区可以安全地包含 `---` 行（例如在多行值内部）。
+ * The last `\n---` is used as the separator between the tag section and the
+ * frequency section, so the tag section may safely contain `---` lines
  */
 export function parseFullText(fullText: string): ParsedFullText {
   const sepIdx = fullText.lastIndexOf('\n---');
@@ -200,14 +207,14 @@ export function parseFullText(fullText: string): ParsedFullText {
     freqText = '';
   } else {
     entryText = fullText.slice(0, sepIdx);
-    // 跳过 `\n---` 本身（4 个字符）
+    // Skip `\n---` itself (4 characters)
     freqText = fullText.slice(sepIdx + 4);
   }
 
-  // 解析标签区（忽略返回的 tags，仅用于校验无效行）
+  // Parse the tag section (tags are ignored here; only invalid lines matter)
   const { invalidLines: tagInvalid } = parseKVText(entryText);
 
-  // 计算频率区在全文中的起始行号（1-based）
+  // Compute the 1-based line number where the frequency section starts
   const entryLineCount = entryText.split('\n').length;
   const freqStartLine = sepIdx === -1 ? entryLineCount + 1 : entryLineCount + 1;
 
@@ -220,12 +227,12 @@ export function parseFullText(fullText: string): ParsedFullText {
   };
 }
 
-/** 用于将 entries 数组导出为美观成对形式，带 trailing comma */
+/** Format entries as a pretty flat array of pairs, with a trailing comma */
 export function formatFlatArray(arr: string[], indent: number = 2) {
   const pad = ' '.repeat(indent);
   let result = '[\n';
   for (let i = 0; i < arr.length; i += 2) {
-    const group = arr.slice(i, i + 2); // slice 会自动截取到末尾
+    const group = arr.slice(i, i + 2); // slice clamps at the end automatically
     result += `${pad}${
       group.map(x => JSON.stringify(x)).join(', ')
     },\n`;

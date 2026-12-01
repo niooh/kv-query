@@ -96,16 +96,16 @@ Use `help <cmd>` (e.g. `help edit`) to see full details and examples for each co
 
 The web UI uses a user-friendly text format for its `edit`, `import`, and `export` commands.
 
-````
+```
 "tag1 | tag2 | tag3" the value text
-"multi-line key" ```
+"multi-line key" `
 Line 1
 Line 2
-```
+`
 // comments and empty lines are ignored
 ---
 "multi-line key" 5
-````
+```
 
 - The section above `---` contains key‑value entries (single or multi‑line).
 - The section below `---` is the frequency data (only shown for entries with frequency > 0).

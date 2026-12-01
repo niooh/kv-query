@@ -60,8 +60,8 @@ edit content structure:
 format rules:
   each entry line follows \`"<key>" <value>\`
   • The key is enclosed in double quotes and may contain escaped characters: \`\\"\` for a literal double quote and \`\\\\\` for a backslash.
-  • The value is everything after the closing quote and a single space; it does not need quotes and can contain any characters.
-  • Multiline values are supported using \`"<key>" \`\`\`\\n...\\n\`\`\`\`.
+  • The value is everything after the closing quote and a single space, it does not need quotes and can contain any characters.
+  • Multiline values are supported using Markdown-like fenced blocks, such as \` "<key>" \`\\n...\\n\` \`. Start the value with a run of backticks and end it with a line of the same number of backticks.
 
   each frequency line follows \`"<key>" <positive integer>\`
   • The integer represents how many times the entry has been accessed (click frequency).
@@ -76,12 +76,16 @@ format rules:
 
 format example:
   "tag1 | tag2" some content
-  "tag3" \`\`\`
+  "tag3" \`
   multi-line
   content
-  \`\`\`
+  \`
+  "tag4" \`\`
+  \`
+  \`\`
   ---
-  "tag3" 1`,
+  "tag3" 1
+  "tag4" 2`,
   },
   
   import: {
