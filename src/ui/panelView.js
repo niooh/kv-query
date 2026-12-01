@@ -5,14 +5,12 @@ import { copyText } from './dom.ts';
 export function setupPanel(container) {
   container.innerHTML = '<div class="info">type `help` to get started.</div>';
 
-  let renderToken = 0;
+  let renderVersion = 0;
 
-  // 点击处理：复制值 + 增加频率 + 闪烁
+  // Click handler: copy value, bump frequency, flash feedback
   container.addEventListener('click', (e) => {
     const div = e.target.closest('.entry');
     if (!div || !container.contains(div)) return;
-
-    // 从 DOM 上取数据
     const key = div.dataset.key;
     const value = div.dataset.value;
     if (key === undefined || value === undefined) return;
@@ -20,13 +18,14 @@ export function setupPanel(container) {
     copyText(value);
     addFreq(key);
 
-    // 点击闪烁
+    // Flash feedback
     div.style.opacity = '0.55';
     setTimeout(() => {
       div.style.opacity = '';
     }, 150);
   });
 
+  /* Append either raw HTML (string) or a batch of entries (array). */
   function append(x) {
     if (typeof x === 'string') {
       container.insertAdjacentHTML('beforeend', x);
@@ -35,12 +34,12 @@ export function setupPanel(container) {
     }
 
     const entries = x;
-    const token = ++renderToken;
+    const version = ++renderVersion;
     let i = 0;
     const batchSize = 400;
 
     function step() {
-      if (token !== renderToken) return;
+      if (version !== renderVersion) return;
 
       const frag = document.createDocumentFragment();
       const end = Math.min(i + batchSize, entries.length);
@@ -49,7 +48,6 @@ export function setupPanel(container) {
         const e = entries[i];
         const div = document.createElement('div');
         div.className = 'entry';
-        // 将键和值直接写入 dataset
         div.dataset.key = e.k;
         div.dataset.value = e.v;
         div.innerHTML = `<span class="key">${escapeHTML(e.k)}</span>  ${escapeHTML(e.v)}`;
@@ -69,7 +67,7 @@ export function setupPanel(container) {
   }
 
   append.clear = () => {
-    renderToken++;
+    renderVersion++;
     container.innerHTML = '';
   };
 

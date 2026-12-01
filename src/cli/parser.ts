@@ -1,6 +1,4 @@
-/**
- * 命令行分词器，支持双引号包裹和 \" 转义
- */
+/* A command-line tokenizer that supports double-quote wrapping and `\"` escaping. */
 export function parseCommand(line: string = ''):
   { name: string; args: string[] } {
   const args = tokenize(line);

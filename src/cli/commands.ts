@@ -16,7 +16,6 @@ import { search } from '../core/query.ts';
 import { escapeHTML, escapeKVKey, parseFullText, formatFlatArray } from '../core/kvFormat.ts';
 import { copyText, downloadText, pickTextFile } from '../ui/dom.ts';
 
-// 应用上下文接口
 export interface App {
   state: {
     logs: string[];
@@ -28,7 +27,7 @@ export interface App {
   showEditor(text: string, onSave: (newText: string) => void): void;
 }
 
-/** 搜索命令 */
+/** get: list all entries or search by tags */
 function cmdGet(app: App, args: string[]) {
   const opt = args[0];
   const terms = args.slice(1);
@@ -55,13 +54,13 @@ function cmdGet(app: App, args: string[]) {
   app.renderEntries(sorted);
 }
 
-/** 添加条目 */
+/** add: append one entry */
 function cmdAdd(app: App, args: string[]) {
   if (args.length < 2) {
     throw new Error(usageOf('add'));
   }
   const key = args[0];
-  // value 为 args[0] 之后所有参数用单个空格拼接
+  // The value is every arg after the key, joined by single spaces
   const value = args.slice(1).join(' ');
   const line = `"${escapeKVKey(key)}" ${value}`;
   const current = getRawEntries();
@@ -69,14 +68,12 @@ function cmdAdd(app: App, args: string[]) {
   app.logInfo('added 1 entry');
 }
 
-/** 编辑命令：弹出编辑器，让用户修改标签区和频率 */
+/** edit: open the editor for entries and frequencies */
 function cmdEdit(app: App) {
-  // 构建编辑区初始内容：标签区 + --- + 频率行（只显示频率 >0）
+  // Initial editor content: tag section, `---`, then freq lines (count > 0 only)
   const raw = getRawEntries();
   const freqMap = getFreqMap();
-  const entries = getEntries();
-
-  // 从 freqMap 遍历，避免同名 k 重复出现
+  // Iterate freqMap so a key never appears twice
   const freqLines = Object.entries(freqMap)
     .filter(([, count]) => count > 0)
     .map(([k, count]) => `"${escapeKVKey(k)}" ${count}`);
@@ -85,7 +82,6 @@ function cmdEdit(app: App) {
     ? raw + '\n---\n' + freqLines.join('\n')
     : raw + '\n---';
 
-  // 弹出编辑器，保存回调中解析并更新
   app.showEditor(fullText, (newText: string) => {
     const { entryText, freqs, invalidLines } = parseFullText(newText);
 
@@ -101,28 +97,27 @@ function cmdEdit(app: App) {
 }
 
 /**
- * 导入命令：从文件或编辑器导入数据
- * 默认从本地文件读取，-e 使用编辑器，-a 追加模式
+ * import: load data from a file (default) or the editor (-e),
+ * replacing existing entries unless -a is given.
  */
 async function cmdImport(app: App, args: string[]) {
   const mode = args.includes('-a') ? 'append' : 'replace';
 
-  // 获取文本：默认文件选择，-e 弹出编辑器
+  // Get data
   let text: string | null;
   if (args.includes('-e')) {
     text = await new Promise<string | null>(resolve => {
       app.showEditor('', resolve);
     });
-    if (!text) return; // 用户取消编辑器
+    if (!text) return; // editor cancelled
   } else {
     text = await pickTextFile();
-    if (!text) return; // 用户取消文件选择
+    if (!text) return; // file picker cancelled
   }
 
-  // 解析出标签区、频率和无效行
   const { entryText, freqs, invalidLines } = parseFullText(text);
 
-  // 合并/替换标签区
+  // Append or replace the tag section
   if (mode === 'append') {
     const current = getRawEntries();
     setRawEntries(current ? current + '\n' + entryText : entryText);
@@ -130,7 +125,7 @@ async function cmdImport(app: App, args: string[]) {
     setRawEntries(entryText);
   }
 
-  mergeFreq(freqs); // 合并频率（新增或覆盖）
+  mergeFreq(freqs);
 
   let msg = `imported (mode: ${mode}, ${getEntries().length} entries)`;
   if (invalidLines.length) {
@@ -139,11 +134,10 @@ async function cmdImport(app: App, args: string[]) {
   app.logInfo(msg);
 }
 
-// 导出命令
 function cmdExport(app: App, args: string[]) {
   const date = new Date().toISOString().slice(0, 10);
 
-  // 选项 -e：导出为 flat JS array，不含频率
+  // -e: export as a flat JS array, no frequencies
   if (args.includes('-e')) {
     const entries = getEntries();
     const flat: string[] = [];
@@ -162,7 +156,6 @@ function cmdExport(app: App, args: string[]) {
     return;
   }
 
-  // 默认行为：导出完整文本（含频率）
   const freqMap = getFreqMap();
   const entries = getEntries();
 
@@ -184,7 +177,6 @@ function cmdExport(app: App, args: string[]) {
   }
 }
 
-// 帮助命令
 function cmdHelp(app: App, args: string[]) {
   const name = args[0];
   if (name) {
@@ -194,12 +186,12 @@ function cmdHelp(app: App, args: string[]) {
   }
 }
 
-// 入口
 export async function runCommand(app: App, line: string) {
   const { name, args } = parseCommand(line);
   if (!name) return;
 
-  app.log(`<div class="cmd">${escapeHTML(line)}</div>`); // 回显命令，利用伪元素增加 > 前缀
+  // Echo the command; the `>` prefix comes from a ::before pseudo-element
+  app.log(`<div class="cmd">${escapeHTML(line)}</div>`);
 
   try {
     if (name !== 'help' && args.includes('-h')) {

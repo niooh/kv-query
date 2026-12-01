@@ -1,4 +1,4 @@
-// summary 描述行为，desc 描述详细细节，不与 summary 重复
+// `summary` describes the action, `desc` describes the detailed specifics without duplicating `summary`.
 export const HELP: Record<string, any> = {
   get: {
     summary: 'get entries by searching tags',
@@ -149,10 +149,7 @@ export function usageOf(name: string): string {
   return `usage: ${HELP[name]?.usage || name}`;
 }
 
-/**
- * 生成单个命令的详细帮助文本
- * 对于 'help' 命令本身，直接返回所有命令的总览（避免冗余）
- */
+/* Generate detailed help text for a single command. */
 export function commandHelpText(name: string) {
   if (name === 'help') {
     return allHelpText();

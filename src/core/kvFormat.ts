@@ -7,7 +7,7 @@
  *     "key" value        single-line value
  *     "key" `            start of a multiline value (n backticks)
  *     multiline content...
- *     ```                end of the multiline value (>= n backticks, alone on a line)
+ *     `                end of the multiline value (>= n backticks, alone on a line)
  * - Lines starting with // are treated as comments (ignored)
  * - Fully empty lines are ignored
  * - The tag section and the frequency section are separated by the last `\n---`
@@ -216,7 +216,7 @@ export function parseFullText(fullText: string): ParsedFullText {
 
   // Compute the 1-based line number where the frequency section starts
   const entryLineCount = entryText.split('\n').length;
-  const freqStartLine = sepIdx === -1 ? entryLineCount + 1 : entryLineCount + 1;
+  const freqStartLine = entryLineCount + 1;
 
   const { freqs, invalidLines: freqInvalid } = parseFreqSection(freqText, freqStartLine);
 

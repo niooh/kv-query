@@ -12,7 +12,7 @@ export function createApp(root) {
   const app = {
     state,
 
-    // 输出日志
+    // Log output
     log(msg) {
       state.logs.push(msg);
       appendLog(msg);
@@ -27,12 +27,10 @@ export function createApp(root) {
       appendLog.clear();
     },
   
-    // 渲染条目
     renderEntries(entries) {
       appendLog(entries);
     },
    
-    // 弹出全屏编辑器
     showEditor(text, onSave) {
       const overlay = document.createElement('div');
       overlay.className = 'edit-overlay';
@@ -68,10 +66,9 @@ export function createApp(root) {
     },
   };
 
-  // 初始化
   load();
 
-  // 绑定 CLI 表单
+  // Bind the CLI form
   const form = root.querySelector('#cliForm');
   const input = root.querySelector('#cliInput');
   form.addEventListener('submit', async (e) => {
