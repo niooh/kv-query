@@ -21,7 +21,7 @@
 
 两个界面的初始数据都是一个扁平的数组，键和值交替排列：
 
-- **Web UI** <- `data/raw.js`（首次启动时加载，之后保存在 `localStorage` 中）
+- **Web UI** <- `src/web/data/raw.js`（首次启动时加载，之后保存在 `localStorage` 中）
 
 ```js
 // [k1, v1, k2, v2, ...]
@@ -32,16 +32,21 @@ export const KV_DATA = [
 ];
 ```
 
-- **终端 CLI** <- `data/raw.nim`（直接编译进二进制文件）
+- **终端 CLI** <- `dist/config.js`（由内嵌 QuickJS 在运行时求值）
 
-```nim
-# [k1, v1, k2, v2, ...]
-const KV_DATA* = [
-  "apple | fruit | red", "A sweet red fruit",
+```js
+const color = "red";
+
+var separator = " | ";
+
+var KV_DATA = [
+  `apple | fruit | ${color}`, "A sweet red fruit",
   "banana | fruit | yellow", "A long yellow fruit",
   …
 ];
 ```
+
+`separator` 需用 `var` 声明；省略时默认为 `" | "`。
 
 如果不打算修改初始数据，你可以直接从 [Releases 页面](https://github.com/niooh/kv-query/releases/) 下载预构建的版本来试用这个工具。请注意，这些构建版本可能不是最新的。
 
@@ -114,35 +119,39 @@ Line 2
 
 ### 数据持久化
 
-Web UI 将其数据（条目 + 频率）存储在 `localStorage` 中。首次启动时会从 `data/raw.js` 加载默认数据集。
+Web UI 将其数据（条目 + 频率）存储在 `localStorage` 中。首次启动时会从 `src/web/data/raw.js` 加载默认数据集。
 
 ---
 
-## 终端 CLI（独立可执行文件）
+## 终端 CLI（绿色便携可执行文件）
 
-### 注意
-- 此终端 CLI 在运行时不可编辑数据，只查询一个由 `data/raw.nim` 构建的预编译索引。
-- 这里仅提供基本功能。如果你想要更智能的特性，例如编辑后自动重构建，并视复制功能为优先项，请查看 [kv-copy](https://github.com/niooh/kv-copy) 项目。
+### 设计
+- 数据不再编译进二进制文件。运行时由内嵌 [QuickJS](https://github.com/quickjs-ng/quickjs)（quickjs-ng）求值同目录的 `dist/config.js`，生成同目录的索引缓存 `dist/index.cache`。支持模板字符串、`const`、箭头函数、解构、展开等现代 JavaScript 语法。
+- 修改 `config.js` 后直接重新运行即可：缓存按配置文件内容哈希校验，失效时自动重建。无需重新编译，不写注册表，也不在可执行文件所在目录之外写入任何文件。
 
 ### 构建
 
-需要安装 Nim ≥ 2.0.0（例如 2.2.6 版）。
+需要 C 编译器（Windows 上为 MinGW-w64 GCC，POSIX 上为 GCC/Clang）。quickjs-ng 已内置于源码目录，无需其他运行时或工具链。
 
 ```bash
-pnpm run build:bin  # 输出到 dist/kv_query
+sh scripts/build_cli.sh     # 或：scripts\build_cli.bat
 ```
 
 ### 使用方法
 
+将 `dist/kv_query(.exe)` 与 `dist/config.js` 放在同一目录并复制到任意位置，然后运行：
+
 ```bash
-./dist/kv_query <cmd> [terms]
+./kv_query <cmd> [terms]
 ```
 
 ### 命令
 
 | 命令 | 描述 |
 |------|------|
-| `-h` | 显示帮助 |
+| `-h` / `help` | 显示帮助 |
+| `--no-cache` | 本次运行跳过缓存读写 |
+| `--version` | 显示版本 |
 | `ls` | 列出所有条目 |
 | `<mode> [terms]` | 查询并直接打印结果 |
 | `c <mode> [terms]` | 查询并使用 OSC 52 将所选值复制到剪贴板 |
@@ -161,14 +170,14 @@ pnpm run build:bin  # 输出到 dist/kv_query
 ### 示例
 
 ```
-$ ./dist/kv_query -s fruit
+$ ./kv_query -s fruit
   apple | fruit | red  A sweet red fruit
   banana | fruit | yellow  A long yellow fruit
-  tomato | fruit | red  vegetable : Botanically a fruit, culinarily a vegetable
+  tomato | fruit | red | vegetable  Botanically a fruit, culinarily a vegetable
   grape | fruit | purple  Small round fruit for wine
 
-$ ./dist/kv_query c -c yellow
-  1 banana | fruit | yellow  A long yellow fruit
+$ ./kv_query c -c yellow
+  banana | fruit | yellow  A long yellow fruit
 Copied.
 ```
 

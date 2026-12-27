@@ -3,7 +3,7 @@ import htmlclean from 'htmlclean';
 
 let html = readFileSync('dist/index.html', 'utf8');
 
-// 内联 JS，用 DOMContentLoaded 包装
+// Inline JS and wrap it in a DOMContentLoaded listener.
 const scriptRegex = /<script[^>]+src="([^"]+)"[^>]*><\/script>/;
 let match;
 while ((match = html.match(scriptRegex))) {
@@ -18,7 +18,7 @@ while ((match = html.match(scriptRegex))) {
   }
 }
 
-// 内联 CSS
+// Inline CSS.
 const cssRegex = /<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/;
 while ((match = html.match(cssRegex))) {
   const href = match[1];
@@ -31,7 +31,7 @@ while ((match = html.match(cssRegex))) {
   }
 }
 
-// 清理 assets 目录，保留 .woff2 字体
+// Clean the assets directory, keeping .woff2 fonts.
 const assetsDir = 'dist/assets';
 if (existsSync(assetsDir)) {
   for (const file of readdirSync(assetsDir)) {
@@ -44,6 +44,6 @@ if (existsSync(assetsDir)) {
   } catch {}
 }
 
-// 清理 html 多余空白
+// Strip redundant whitespace from the HTML.
 writeFileSync('dist/index.html', htmlclean(html, { protect: /<\/script\s*>/i }));
 console.log('✓ Post-build done');

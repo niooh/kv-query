@@ -1,6 +1,6 @@
 import random, strformat, sequtils, strutils
 
-# randomize()  # if need 
+# randomize()  # enable if randomized tags are needed
 
 var lines: seq[string] = @[]
 

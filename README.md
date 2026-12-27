@@ -21,7 +21,7 @@ This project handles exactly those scenarios: ***get the results you want with m
 
 The initial data for both interfaces is a flat array where keys and values alternate:
 
-- **Web UI** <- `data/raw.js` (loaded at first launch, then persisted in `localStorage`)
+- **Web UI** <- `src/web/data/raw.js` (loaded at first launch, then persisted in `localStorage`)
 
 ```js
 // [k1, v1, k2, v2, ...]
@@ -32,16 +32,21 @@ export const KV_DATA = [
 ];
 ```
 
-- **Terminal CLI** <- `data/raw.nim` (compiled directly into the binary)
+- **Terminal CLI** <- `dist/config.js` (evaluated at runtime by embedded QuickJS)
 
-```nim
-# [k1, v1, k2, v2, ...]
-const KV_DATA* = [
-  "apple | fruit | red", "A sweet red fruit",
+```js
+const color = "red";
+
+var separator = " | ";
+
+var KV_DATA = [
+  `apple | fruit | ${color}`, "A sweet red fruit",
   "banana | fruit | yellow", "A long yellow fruit",
   …
 ];
 ```
+
+`separator` must be declared with `var`; if omitted, it defaults to `" | "`.
 
 If you don't want to modify the initial data yourself, you can directly download pre-built versions from the [Releases Page](https://github.com/niooh/kv-query/releases/) to try out the tool. Note that these builds may not be up to date.
 
@@ -114,35 +119,39 @@ Line 2
 
 ### Data persistence
 
-The web UI stores its data (entries + frequencies) in `localStorage`. On first launch it loads the default dataset from `data/raw.js`.
+The web UI stores its data (entries + frequencies) in `localStorage`. On first launch it loads the default dataset from `src/web/data/raw.js`.
 
 ---
 
-## Terminal CLI (Standalone executable)
+## Terminal CLI (Green portable executable)
 
-### Notes
-- At runtime, this terminal CLI cannot edit data, it only queries a pre-compiled index built from `data/raw.nim`.
-- Only basic features are provided here. If you want more intelligent features, such as auto-building after editing, and treat the copy function as a priority, see the [kv-copy](https://github.com/niooh/kv-copy) project.
+### Design
+- No data is compiled into the executable. `dist/config.js` is evaluated at runtime by an embedded [QuickJS](https://github.com/quickjs-ng/quickjs) engine (quickjs-ng) and indexed into `dist/index.cache`, both next to `dist/kv_query(.exe)`. Modern JavaScript syntax, including template literals, `const`, arrow functions, destructuring, and spread, is supported.
+- Edit `config.js` and relaunch; the cache is validated by a content hash and rebuilt automatically. No recompilation, installer, registry entry, or writes outside the executable's directory.
 
 ### Build
 
-You need Nim ≥ 2.0.0 (e.g. Version 2.2.6) installed.
+Requires a C compiler (MinGW-w64 GCC on Windows, GCC/Clang on POSIX). quickjs-ng is vendored, so no other runtime or toolchain is needed.
 
 ```bash
-pnpm run build:bin  # output to dist/kv_query
+sh scripts/build_cli.sh  # or: scripts\build_cli.bat
 ```
 
 ### Usage
 
+Copy `dist/kv_query(.exe)` and `dist/config.js` together into any folder, then run:
+
 ```bash
-./dist/kv_query <cmd> [terms]
+./kv_query <cmd> [terms]
 ```
 
 ### Commands
 
 | Command           | Description      |
 |-------------------|------------------|
-| `-h`              | Show help        |
+| `-h` / `help`     | Show help        |
+| `--no-cache`      | Bypass cache reads and writes for this run |
+| `--version`       | Show version |
 | `ls`              | List all entries |
 | `<mode> [terms]`  | Query and print results directly |
 | `c <mode> [terms]`| Query and copy selected value to clipboard using OSC 52 |
@@ -158,17 +167,18 @@ pnpm run build:bin  # output to dist/kv_query
 | `-c`   | Contains   | OR    |
 | `-ca`  | Contains   | AND   |
 
+
 ### Example
 
 ```
-$ ./dist/kv_query -s fruit
+$ ./kv_query -s fruit
   apple | fruit | red  A sweet red fruit
   banana | fruit | yellow  A long yellow fruit
-  tomato | fruit | red  vegetable : Botanically a fruit, culinarily a vegetable
+  tomato | fruit | red | vegetable  Botanically a fruit, culinarily a vegetable
   grape | fruit | purple  Small round fruit for wine
 
-$ ./dist/kv_query c -c yellow
-  1 banana | fruit | yellow  A long yellow fruit
+$ ./kv_query c -c yellow
+  banana | fruit | yellow  A long yellow fruit
 Copied.
 ```
 

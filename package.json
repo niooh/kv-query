@@ -1,6 +1,6 @@
 {
   "name": "kv_query_app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "repository": {
     "type": "git",
@@ -11,11 +11,8 @@
     "check": "tsc --noEmit",
     "build": "node scripts/build_index.js && vite build && node scripts/postbuild.js",
     "build:index": "node scripts/build_index.js",
-    "build:bin": "nim c -d:release --out:dist/kv_query --mm:orc --passL:\"-s\" src/terminal/main.nim",
-    "build:nim": "pnpm run js2nim && pnpm run build:bin",
+    "build:cli": "sh scripts/build_cli.sh",
     "build:txt": "nim r scripts/build_test_txt_for_web_ui.nim",
-    "js2nim": "node scripts/js_data_to_nim.js",
-    "nim2js": "nim r scripts/nim_data_to_js.nim",
     "query": "./dist/kv_query",
     "preview": "vite preview"
   },

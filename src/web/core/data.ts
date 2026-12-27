@@ -1,5 +1,5 @@
 import { parseKVText } from './kvFormat.ts';
-import { KV_DATA } from '../../data/raw.js';
+import { KV_DATA } from '../data/raw.js';
 
 /**
  * Data center:

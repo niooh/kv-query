@@ -1,20 +1,20 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { KV_DATA } from '../data/raw.js';
+import { KV_DATA } from '../src/web/data/raw.js';
 
-// 这是一个「索引缓存」生成过程的演示脚本
+// Demonstrates how the index cache is built for the web UI.
 
-// 构建 AoS 条目数组 + 倒排索引
+// Build the AoS entry array and the inverted index.
 const entries = []; // { k, v }[]
 for (let i = 0; i < KV_DATA.length; i += 2) {
   entries.push({
-    k: KV_DATA[i],      // 标签字符串（" | " 分隔）
-    v: KV_DATA[i + 1],  // 对应值
+    k: KV_DATA[i],      // tag string separated by " | "
+    v: KV_DATA[i + 1],  // corresponding value
   });
 }
 
-// 构建倒排索引
+// Build the inverted index.
 const keywordMap = Object.create(null);
 entries.forEach(({ k }, id) => {
   k.split(' | ').forEach(tag => {
@@ -27,20 +27,20 @@ for (const tag in keywordMap) {
 }
 const sortedKeywords = Object.keys(keywordMap).sort();
 
-// 组装索引对象
+// Assemble the index object.
 const INDEX = {
-  m: keywordMap,      // 关键词 → ID 数组
-  k: sortedKeywords,  // 排序后的关键词列表
+  m: keywordMap,      // keyword -> entry id array
+  k: sortedKeywords,  // sorted keyword list
 };
 
-// 生成输出文件内容
+// Generate the output file content.
 const content = `// Auto-generated at ${new Date().toISOString()}
 export const ENTRIES = ${JSON.stringify(entries, null, 2)};
 
 export const INDEX = ${JSON.stringify(INDEX, null, 2)};
 `;
 
-const outputPath = path.resolve('data/index.js');
+const outputPath = path.resolve('src/web/data/index.js');
 fs.writeFileSync(outputPath, content, 'utf-8');
 console.log(`✓ Cache built: ${outputPath}`);
 console.log(`  Entries: ${entries.length}, Keywords: ${sortedKeywords.length}`);
