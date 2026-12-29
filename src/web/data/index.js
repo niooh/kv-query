@@ -1,4 +1,4 @@
-// Auto-generated at 2026-12-27T16:03:51.521Z
+// Auto-generated at 2026-12-29T09:33:02.993Z
 export const ENTRIES = [
   {
     "k": "apple | fruit | red",
