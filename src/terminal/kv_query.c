@@ -1,11 +1,9 @@
 /*
  * kv_query - portable runtime-configured key-value query CLI.
  *
- * Files live next to the executable:
- * - config.js    JavaScript config evaluated by QuickJS at runtime
- * - index.cache  binary cache of entries and the inverted index
- *
- * Deleting index.cache simply triggers a rebuild on next run.
+ * Runtime files live next to the executable:
+ * - config.js      JavaScript config evaluated by QuickJS at runtime
+ * - index.cache    binary cache of entries and the inverted index
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +20,18 @@
 #include <windows.h>
 #endif
 
+#ifdef __APPLE__
+#include <limits.h>
+#include <mach-o/dyld.h>
+#endif
+
 #include "js_config.h"
+
+/* Build scripts inject package.json's version via -DKV_QUERY_VERSION when
+ * Node is available; 0.0.0 marks a build without version injection. */
+#ifndef KV_QUERY_VERSION
+#define KV_QUERY_VERSION "0.0.0"
+#endif
 
 #define CACHE_MAGIC "KVQIDX01"
 #define CACHE_VERSION 1u
@@ -103,6 +112,22 @@ static int exe_dir(char *out, size_t cap)
         return -1;
     out[len] = '\0';
     slash = strrchr(out, '\\');
+    if (slash)
+        *slash = '\0';
+    return 0;
+#elif defined(__APPLE__)
+    char raw[PATH_MAX];
+    char resolved[PATH_MAX];
+    uint32_t size = (uint32_t)sizeof(raw);
+    char *slash;
+    if (_NSGetExecutablePath(raw, &size) != 0)
+        return -1;
+    if (!realpath(raw, resolved))
+        return -1;
+    if (strlen(resolved) >= cap)
+        return -1;
+    strcpy(out, resolved);
+    slash = strrchr(out, '/');
     if (slash)
         *slash = '\0';
     return 0;
@@ -992,7 +1017,7 @@ int main(int argc, char **argv)
             return 0;
         }
         if (strcmp(argv[argi], "--version") == 0) {
-            echo("kv_query 1.1.0 (runtime config / QuickJS-ng)");
+            echo("kv_query " KV_QUERY_VERSION);
             return 0;
         }
     }

@@ -126,8 +126,8 @@ The web UI stores its data (entries + frequencies) in `localStorage`. On first l
 ## Terminal CLI (Green portable executable)
 
 ### Design
-- No data is compiled into the executable. `dist/config.js` is evaluated at runtime by an embedded [QuickJS](https://github.com/quickjs-ng/quickjs) engine (quickjs-ng) and indexed into `dist/index.cache`, both next to `dist/kv_query(.exe)`. Modern JavaScript syntax, including template literals, `const`, arrow functions, destructuring, and spread, is supported.
-- Edit `config.js` and relaunch; the cache is validated by a content hash and rebuilt automatically. No recompilation, installer, registry entry, or writes outside the executable's directory.
+- No data is compiled into the executable. `dist/config.js` is evaluated at runtime by an embedded [QuickJS](https://github.com/quickjs-ng/quickjs) engine (quickjs-ng) and indexed into `dist/index.cache`, both next to `dist/kv_query(.exe)`.
+- Edit `config.js` and relaunch. The cache is validated by a content hash and rebuilt automatically.
 
 ### Build
 
@@ -166,7 +166,6 @@ Copy `dist/kv_query(.exe)` and `dist/config.js` together into any folder, then r
 | `-sa`  | Strict     | AND   |
 | `-c`   | Contains   | OR    |
 | `-ca`  | Contains   | AND   |
-
 
 ### Example
 

@@ -1,0 +1,230 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Build web HTML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          expected="$(node scripts/version.js)"
+          if [ "${GITHUB_REF_NAME#v}" != "$expected" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json version ${expected}"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm run check
+
+      - name: Build single-file HTML
+        run: pnpm run build
+
+      - name: Verify and package HTML
+        run: |
+          test -s dist/index.html
+          name="kv-query-${GITHUB_REF_NAME}-web"
+          mkdir -p "$name"
+          cp dist/index.html "$name/index.html"
+          zip -q -r "$name.zip" "$name"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: kv-query-web
+          path: kv-query-${{ github.ref_name }}-web.zip
+          if-no-files-found: error
+
+  cli:
+    name: Build CLI (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            os: ubuntu-latest
+            archive: tar.gz
+          - target: linux-aarch64
+            os: ubuntu-24.04-arm
+            archive: tar.gz
+          - target: windows-x86_64
+            os: windows-latest
+            archive: zip
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up MSYS2 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc
+          path-type: inherit
+
+      - name: Build static CLI (Linux / musl)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libc6-dev musl-tools binutils file
+          CC=musl-gcc EXTRA_CFLAGS="-static" sh scripts/build_cli.sh
+
+      - name: Verify static binary (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          file dist/kv_query
+          if readelf -lW dist/kv_query | grep "INTERP" >/dev/null; then
+            echo "::error::dist/kv_query is dynamically linked (PT_INTERP present)"
+            exit 1
+          fi
+          if file dist/kv_query | grep "statically linked" >/dev/null; then
+            echo "Static binary verified."
+          else
+            echo "::error::dist/kv_query is not reported as statically linked"
+            exit 1
+          fi
+
+      - name: Build CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: sh scripts/build_cli.sh
+
+      - name: Smoke test CLI (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          ./dist/kv_query --version
+          ./dist/kv_query --no-cache -s fruit | grep "apple" >/dev/null
+
+      - name: Smoke test CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          ./dist/kv_query.exe --version
+          ./dist/kv_query.exe --no-cache -s fruit | grep "apple" >/dev/null
+
+      - name: Package (Unix)
+        if: matrix.archive == 'tar.gz'
+        run: |
+          name="kv-query-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir -p "$name"
+          cp dist/kv_query "$name/kv_query"
+          cp src/terminal/data/config.js "$name/config.js"
+          chmod +x "$name/kv_query"
+          tar -czf "$name.tar.gz" "$name"
+
+      - name: Package (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $name = "kv-query-${{ github.ref_name }}-${{ matrix.target }}"
+          New-Item -ItemType Directory -Force -Path $name | Out-Null
+          Copy-Item "dist/kv_query.exe" "$name/"
+          Copy-Item "src/terminal/data/config.js" "$name/config.js"
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: kv-query-cli-${{ matrix.target }}
+          path: kv-query-${{ github.ref_name }}-${{ matrix.target }}.*
+          if-no-files-found: error
+
+  cli-macos:
+    name: Build CLI (macos-universal)
+    needs: [cli]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build universal CLI (macOS)
+        run: |
+          mkdir -p dist/arch
+          EXTRA_CFLAGS="-arch arm64" OUTPUT="$PWD/dist/arch/kv_query-arm64" sh scripts/build_cli.sh
+          EXTRA_CFLAGS="-arch x86_64" OUTPUT="$PWD/dist/arch/kv_query-x86_64" sh scripts/build_cli.sh
+          lipo -create dist/arch/kv_query-arm64 dist/arch/kv_query-x86_64 -output dist/kv_query
+          chmod +x dist/kv_query
+          lipo -info dist/kv_query
+
+      - name: Smoke test CLI (macOS)
+        run: |
+          ./dist/kv_query --version
+          ./dist/kv_query --no-cache -s fruit | grep "apple" >/dev/null
+
+      - name: Package (macOS)
+        run: |
+          name="kv-query-${GITHUB_REF_NAME}-macos-universal"
+          mkdir -p "$name"
+          cp dist/kv_query "$name/kv_query"
+          cp src/terminal/data/config.js "$name/config.js"
+          chmod +x "$name/kv_query"
+          tar -czf "$name.tar.gz" "$name"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: kv-query-cli-macos-universal
+          path: kv-query-${{ github.ref_name }}-macos-universal.*
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: [web, cli, cli-macos]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh artifacts
+
+      - name: Publish GitHub Release (retry on transient errors)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          for attempt in 1 2 3 4 5; do
+            echo "Attempt ${attempt}: publishing release ${tag}"
+            if gh release create "$tag" artifacts/* \
+                 --title "$tag" \
+                 --generate-notes; then
+              echo "Release published."
+              exit 0
+            fi
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "Release already exists; uploading remaining assets..."
+              if gh release upload "$tag" artifacts/* --clobber; then
+                exit 0
+              fi
+            fi
+            sleep $((attempt * 15))
+          done
+          echo "::error::failed to publish release after 5 attempts"
+          exit 1
+          

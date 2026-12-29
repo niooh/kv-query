@@ -1,7 +1,7 @@
 node_modules/
 pwd_report.md
 /dist/
-/data/index.js
+/src/web/data/index.js
 /todo.md
 
 .vscode/*
