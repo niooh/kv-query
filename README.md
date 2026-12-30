@@ -35,9 +35,9 @@ export const KV_DATA = [
 - **Terminal CLI** <- `dist/config.js` (evaluated at runtime by embedded QuickJS)
 
 ```js
-const color = "red";
-
 var separator = " | ";
+
+const color = "red";
 
 var KV_DATA = [
   `apple | fruit | ${color}`, "A sweet red fruit",
@@ -123,15 +123,15 @@ The web UI stores its data (entries + frequencies) in `localStorage`. On first l
 
 ---
 
-## Terminal CLI (Green portable executable)
+## Terminal CLI (Portable Executable)
 
-### Design
-- No data is compiled into the executable. `dist/config.js` is evaluated at runtime by an embedded [QuickJS](https://github.com/quickjs-ng/quickjs) engine (quickjs-ng) and indexed into `dist/index.cache`, both next to `dist/kv_query(.exe)`.
-- Edit `config.js` and relaunch. The cache is validated by a content hash and rebuilt automatically.
+- At runtime, the `config.js` file in the same directory is evaluated by the embedded [QuickJS](https://github.com/quickjs-ng/quickjs) engine to produce the index cache `index.cache`.
+- After modifying `config.js`, you can simply run it again. The software will automatically rebuild the cache.
+- If you treat the copy function as a priority, see the [kv-copy](https://github.com/niooh/kv-copy) project.
 
 ### Build
 
-Requires a C compiler (MinGW-w64 GCC on Windows, GCC/Clang on POSIX). quickjs-ng is vendored, so no other runtime or toolchain is needed.
+Requires a C compiler (MinGW-w64 GCC on Windows, GCC/Clang on POSIX).
 
 ```bash
 sh scripts/build_cli.sh  # or: scripts\build_cli.bat

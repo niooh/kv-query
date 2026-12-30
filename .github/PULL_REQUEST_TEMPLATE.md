@@ -3,7 +3,7 @@
   Before submitting, please:
   - Fork and branch from `main`
   - Add tests if needed
-  - Run `pnpm run build`, `pnpm run check`, `pnpm run build:bin`, `pnpm run query` to ensure they run properly
+  - Run `pnpm run build`, `pnpm run check`, `pnpm run build:cli`, `pnpm run query` to ensure they run properly
 -->
 
 ## Summary

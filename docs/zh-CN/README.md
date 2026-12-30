@@ -35,9 +35,9 @@ export const KV_DATA = [
 - **终端 CLI** <- `dist/config.js`（由内嵌 QuickJS 在运行时求值）
 
 ```js
-const color = "red";
-
 var separator = " | ";
+
+const color = "red";
 
 var KV_DATA = [
   `apple | fruit | ${color}`, "A sweet red fruit",
@@ -103,10 +103,10 @@ Web UI 的 `edit`、`import` 和 `export` 命令使用如下文本格式：
 
 ````
 "tag1 | tag2 | tag3" the value text
-"multi-line key" ```
+"multi-line key" `
 Line 1
 Line 2
-```
+`
 // 注释和空行会被忽略
 ---
 "multi-line key" 5
@@ -123,18 +123,19 @@ Web UI 将其数据（条目 + 频率）存储在 `localStorage` 中。首次启
 
 ---
 
-## 终端 CLI（绿色便携可执行文件）
+## 终端 CLI（便携版可执行文件）
 
 ### 设计
-- 数据不再编译进二进制文件。运行时由内嵌 [QuickJS](https://github.com/quickjs-ng/quickjs)（quickjs-ng）求值同目录的 `dist/config.js`，生成同目录的索引缓存 `dist/index.cache`。支持模板字符串、`const`、箭头函数、解构、展开等现代 JavaScript 语法。
-- 修改 `config.js` 后直接重新运行即可：缓存按配置文件内容哈希校验，失效时自动重建。无需重新编译，不写注册表，也不在可执行文件所在目录之外写入任何文件。
+- 运行时通过内嵌 [QuickJS](https://github.com/quickjs-ng/quickjs)（quickjs-ng）引擎对同目录的 `config.js` 进行求值，生成索引缓存 `index.cache`。
+- 修改 `config.js` 后可直接重新运行，软件会自动重建缓存。
+- 如果您视复制功能为优先项，可以查看 [kv-copy](https://github.com/niooh/kv-copy) 项目。
 
 ### 构建
 
-需要 C 编译器（Windows 上为 MinGW-w64 GCC，POSIX 上为 GCC/Clang）。quickjs-ng 已内置于源码目录，无需其他运行时或工具链。
+需要 C 编译器（Windows 上为 MinGW-w64 GCC，POSIX 上为 GCC/Clang）。
 
 ```bash
-sh scripts/build_cli.sh     # 或：scripts\build_cli.bat
+sh scripts/build_cli.sh  # 或：scripts\build_cli.bat
 ```
 
 ### 使用方法
@@ -161,7 +162,7 @@ sh scripts/build_cli.sh     # 或：scripts\build_cli.bat
 `<mode>` 必须是以下之一：
 
 | 模式 | 匹配类型 | 逻辑 |
-|------|----------|------|
+|------|-------|------|
 | `-s` | 精确 | OR |
 | `-sa` | 精确 | AND |
 | `-c` | 包含 | OR |
